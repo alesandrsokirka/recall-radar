@@ -10,6 +10,8 @@ pattern appeared in the past, did a recall follow?
 I spent two years as an Audi service technician before moving into data. The complaint text in this dataset reads
 like the repair orders I used to work from, which is why I picked it.
 
+**Live dashboard: [huggingface.co/spaces/ASokirka/recall-radar](https://huggingface.co/spaces/ASokirka/recall-radar)**
+
 ![Dashboard](docs/dashboard.jpg)
 
 ## What it found
