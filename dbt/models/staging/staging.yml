@@ -1,0 +1,28 @@
+version: 2
+models:
+  - name: stg_complaints
+    description: Typed vehicle complaints, one row per complaint and component.
+    columns:
+      - name: complaint_row_id
+        tests: [unique, not_null]
+      - name: complaint_id
+        tests: [not_null]
+      - name: received_date
+        tests: [not_null]
+      - name: component_group
+        tests: [not_null]
+      - name: injured
+        tests:
+          - dbt_expression_non_negative
+      - name: deaths
+        tests:
+          - dbt_expression_non_negative
+  - name: stg_recalls
+    description: Typed vehicle recall rows.
+    columns:
+      - name: recall_row_id
+        tests: [unique, not_null]
+      - name: campaign_id
+        tests: [not_null]
+      - name: report_date
+        tests: [not_null]

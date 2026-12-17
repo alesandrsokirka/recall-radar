@@ -1,0 +1,28 @@
+name: recall_radar
+version: '0.1.0'
+profile: recall_radar
+model-paths: [models]
+test-paths: [tests]
+target-path: target
+clean-targets: [target, dbt_packages]
+
+vars:
+  # Signal definition: one place, used by the live signal and by the backtest alike.
+  recent_months: 3          # window that is compared with the baseline
+  baseline_months: 24       # history the window is compared against
+  min_recent_complaints: 15 # ignore tiny series: 3 complaints "tripling" is noise
+  spike_ratio: 3.0          # recent window must be at least this many times the baseline rate
+  recall_quiet_months: 12   # an "emerging" series has had no recall for this long
+  backtest_lookback_months: 12
+
+models:
+  recall_radar:
+    staging:
+      +materialized: view
+      +schema: staging
+    intermediate:
+      +materialized: table
+      +schema: intermediate
+    marts:
+      +materialized: table
+      +schema: marts

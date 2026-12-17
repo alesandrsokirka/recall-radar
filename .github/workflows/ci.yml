@@ -1,0 +1,20 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: pip install -e ".[dev]"
+      # Dagster reads the dbt manifest when the definitions load
+      - run: dbt parse --profiles-dir .
+        working-directory: dbt
+      # the suite builds a small synthetic NHTSA, lands it with the real ingest code and runs the real dbt project
+      - run: pytest -q

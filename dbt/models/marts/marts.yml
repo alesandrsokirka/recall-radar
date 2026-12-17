@@ -1,0 +1,18 @@
+version: 2
+models:
+  - name: mart_emerging
+    description: Series spiking in the last complete month with no recent recall.
+    columns:
+      - name: spike_ratio
+        tests: [not_null]
+  - name: mart_backtest_recalls
+    description: Past recalls and whether the signal fired in the 12 months before each.
+    columns:
+      - name: campaign_id
+        tests: [not_null]
+  - name: mart_backtest_alerts
+    description: Every alert start and whether a recall followed within 12 months.
+  - name: mart_summary
+    description: One row of headline numbers.
+    tests:
+      - dbt_single_row

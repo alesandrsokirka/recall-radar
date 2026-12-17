@@ -1,0 +1,14 @@
+.venv/
+data/
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+dbt/.user.yml
+logs/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+.dagster/
+tmp*/
+.claude/

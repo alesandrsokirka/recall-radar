@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recall Radar</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f6f6f4; --surface-1: #ffffff; --line: #e4e4e0;
+  --text-primary: #191919; --text-secondary: #666666;
+  --series-1: #257de0; --series-muted: #9dc8f7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #101010; --surface-1: #191919; --line: #303030;
+    --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --series-1: #338ced; --series-muted: #1757ac;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--text-primary);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 1080px; margin: 0 auto; padding: 32px 20px 64px; }
+h1 { font-size: 28px; margin: 0 0 4px; letter-spacing: -0.01em; }
+h2 { font-size: 18px; margin: 40px 0 4px; }
+p.lede, p.note { color: var(--text-secondary); margin: 0 0 16px; max-width: 760px; }
+a { color: var(--series-1); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-top: 20px; }
+.tile, .card, .table-wrap { background: var(--surface-1); border: 1px solid var(--line); border-radius: 10px; }
+.tile { padding: 14px 16px; }
+.tile .value { font-size: 30px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.tile .label { font-size: 13px; color: var(--text-secondary); }
+.tile .sub { font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+tr:last-child td { border-bottom: 0; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
+.card { padding: 14px 16px 8px; position: relative; }
+.card h3 { font-size: 15px; margin: 0; }
+.card .meta { font-size: 12.5px; color: var(--text-secondary); margin-bottom: 6px; }
+svg { display: block; width: 100%; height: auto; overflow: visible; }
+svg text { fill: var(--text-secondary); font-size: 11px; }
+.tip { position: absolute; pointer-events: none; background: var(--text-primary); color: var(--surface-1);
+  font-size: 12px; padding: 4px 8px; border-radius: 6px; white-space: nowrap; transform: translate(-50%, -130%); display: none; }
+.legend { display: flex; gap: 18px; font-size: 12.5px; color: var(--text-secondary); margin: 0 0 12px; flex-wrap: wrap; }
+.legend span::before { content: ""; display: inline-block; vertical-align: middle; margin-right: 6px; }
+.legend .l-line::before { width: 16px; border-top: 2px solid var(--series-1); }
+.legend .l-flag::before { width: 9px; height: 9px; border-radius: 50%; background: var(--series-1); }
+.legend .l-recall::before { width: 16px; border-top: 1.5px dashed var(--text-secondary); }
+footer { margin-top: 40px; font-size: 12.5px; color: var(--text-secondary); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Recall Radar</h1>
+  <p class="lede">Owner complaints to the U.S. safety regulator (NHTSA), watched daily for one pattern: complaints about one part of one vehicle line suddenly running at three times their usual rate. The question is whether that pattern shows up before a recall does.</p>
+  <div class="tiles" id="tiles"></div>
+
+  <h2>Spiking now, no recent recall</h2>
+  <p class="note" id="emerging-note"></p>
+  <div class="table-wrap"><table id="emerging"></table></div>
+
+  <h2>Large recalls the signal flagged first</h2>
+  <p class="note">Monthly complaints for the vehicle line and component group named in each recall. A spike in complaints is not proof of a defect, and most alerts are not followed by a recall; the hit rate is in the tiles above.</p>
+  <div class="legend"><span class="l-line">Complaints per month</span><span class="l-flag">First flag in the 12 months before the recall</span><span class="l-recall">Recall reported</span></div>
+  <div class="grid" id="catches"></div>
+
+  <footer id="footer"></footer>
+</main>
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+const el = (tag, attrs = {}, text) => {
+  const node = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+const html = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+const num = n => Number(n).toLocaleString('en-US');
+const monthLabel = iso => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+const title = s => s.toLowerCase().replace(/(^|[\s/,-])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+
+function tiles(s) {
+  const lift = (s.precision_pct / s.base_rate_pct).toFixed(1);
+  const items = [
+    [num(s.complaints), 'owner complaints analysed', `since ${monthLabel(s.first_month)}, ${num(s.recall_campaigns)} recall campaigns`],
+    [s.emerging_now, 'series spiking now', `as of ${monthLabel(s.as_of_month)}, with no recall in the past year`],
+    [s.precision_pct + '%', 'of alerts were followed by a recall', `${s.alerts_followed_by_recall} of ${s.alerts_judged} within 12 months; ${lift}x the ${s.base_rate_pct}% base rate`],
+    [s.sensitivity_pct + '%', 'of complained-about recalls flagged first', `${s.recalls_flagged_before} of ${num(s.recalls_judged)}`],
+    [s.median_lead_months + ' mo', 'median warning before the recall', 'for the recalls that were flagged'],
+  ];
+  const root = document.getElementById('tiles');
+  for (const [value, label, sub] of items) {
+    const t = html('div', 'tile');
+    t.append(html('div', 'value', value), html('div', 'label', label), html('div', 'sub', sub));
+    root.append(t);
+  }
+}
+
+function sparkline(values) {
+  const w = 120, h = 26, max = Math.max(...values, 1), step = w / (values.length - 1);
+  const pts = values.map((v, i) => [i * step, h - 2 - (v / max) * (h - 4)]);
+  const svg = el('svg', { viewBox: `0 0 ${w} ${h}`, width: w, height: h, role: 'img',
+    'aria-label': `Complaints per month, last 24 months: ${values.join(', ')}` });
+  svg.style.width = w + 'px';
+  const path = p => p.map((q, i) => (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join(' ');
+  svg.append(el('path', { d: path(pts.slice(0, -2)), fill: 'none', stroke: 'var(--series-muted)', 'stroke-width': 2, 'stroke-linejoin': 'round' }));
+  svg.append(el('path', { d: path(pts.slice(-3)), fill: 'none', stroke: 'var(--series-1)', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+  return svg;
+}
+
+function emerging(rows, s) {
+  document.getElementById('emerging-note').textContent =
+    `Complaints received in the three months to ${monthLabel(s.as_of_month)}, against the usual three-month rate over the two years before. The darker end of each trend line is those three months.`;
+  const table = document.getElementById('emerging');
+  const head = html('tr');
+  for (const [text, cls] of [['Vehicle', ''], ['Component group', ''], ['Last 3 months', 'num'], ['Usual 3 months', 'num'], ['Ratio', 'num'], ['Crash / fire / injury', 'num'], ['Last recall for this part', ''], ['24-month trend', '']])
+    head.append(html('th', cls, text));
+  table.append(head);
+  for (const r of rows) {
+    const tr = html('tr');
+    tr.append(html('td', '', `${title(r.make)} ${r.model}`), html('td', '', title(r.component_group)),
+      html('td', 'num', num(r.recent_complaints)), html('td', 'num', r.baseline_per_window.toFixed(1)),
+      html('td', 'num', r.spike_ratio.toFixed(1) + 'x'), html('td', 'num', r.recent_severe),
+      html('td', '', r.last_recall_date ? monthLabel(r.last_recall_date) : 'none since 2010'));
+    const cell = html('td'); cell.append(sparkline(r.complaints_24m)); tr.append(cell);
+    table.append(tr);
+  }
+  if (!rows.length) { const tr = html('tr'); const td = html('td', '', 'Nothing is spiking this month.'); td.colSpan = 8; tr.append(td); table.append(tr); }
+}
+
+function catchCard(c) {
+  const card = html('div', 'card');
+  card.append(html('h3', '', `${title(c.make)} ${c.model} · ${title(c.component_group)}`));
+  card.append(html('div', 'meta', `Recall ${c.campaign_id}, ${num(c.units_affected)} vehicles. Flagged ${c.lead_months} month${c.lead_months === 1 ? '' : 's'} earlier.`));
+  const W = 320, H = 150, m = { l: 30, r: 10, t: 16, b: 22 };
+  const s = c.series, max = Math.max(...s.map(d => d.complaints), 1);
+  const x = i => m.l + i * (W - m.l - m.r) / (s.length - 1);
+  const y = v => H - m.b - v / max * (H - m.t - m.b);
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Monthly complaints for ${c.make} ${c.model} ${c.component_group}` });
+  for (const v of [0, max]) {
+    svg.append(el('line', { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: 'var(--line)', 'stroke-width': 1 }));
+    svg.append(el('text', { x: m.l - 6, y: y(v) + 4, 'text-anchor': 'end' }, v));
+  }
+  svg.append(el('text', { x: m.l, y: H - 5 }, monthLabel(s[0].month)));
+  svg.append(el('text', { x: W - m.r, y: H - 5, 'text-anchor': 'end' }, monthLabel(s[s.length - 1].month)));
+  const recallMonth = c.report_date.slice(0, 8) + '01';
+  const ri = s.findIndex(d => d.month === recallMonth), fi = s.findIndex(d => d.month === c.first_flag_month);
+  if (ri >= 0) {
+    svg.append(el('line', { x1: x(ri), x2: x(ri), y1: m.t - 4, y2: H - m.b, stroke: 'var(--text-secondary)', 'stroke-width': 1.5, 'stroke-dasharray': '6 4' }));
+    svg.append(el('text', { x: x(ri), y: m.t - 7, 'text-anchor': ri > s.length * 0.8 ? 'end' : 'middle' }, 'recall'));
+  }
+  svg.append(el('path', { d: s.map((d, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(d.complaints).toFixed(1)).join(' '),
+    fill: 'none', stroke: 'var(--series-1)', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+  if (fi >= 0) svg.append(el('circle', { cx: x(fi), cy: y(s[fi].complaints), r: 5, fill: 'var(--series-1)', stroke: 'var(--surface-1)', 'stroke-width': 2 }));
+  const cross = el('line', { y1: m.t, y2: H - m.b, stroke: 'var(--text-secondary)', 'stroke-width': 1, visibility: 'hidden' });
+  const dot = el('circle', { r: 4, fill: 'var(--series-1)', stroke: 'var(--surface-1)', 'stroke-width': 2, visibility: 'hidden' });
+  const hit = el('rect', { x: m.l, y: 0, width: W - m.l - m.r, height: H, fill: 'transparent' });
+  svg.append(cross, dot, hit);
+  const tip = html('div', 'tip');
+  card.append(svg, tip);
+  hit.addEventListener('pointermove', e => {
+    const box = svg.getBoundingClientRect(), px = (e.clientX - box.left) / box.width * W;
+    const i = Math.max(0, Math.min(s.length - 1, Math.round((px - m.l) / ((W - m.l - m.r) / (s.length - 1)))));
+    cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('visibility', 'visible');
+    dot.setAttribute('cx', x(i)); dot.setAttribute('cy', y(s[i].complaints)); dot.setAttribute('visibility', 'visible');
+    tip.textContent = `${monthLabel(s[i].month)}: ${s[i].complaints} complaint${s[i].complaints === 1 ? '' : 's'}`;
+    tip.style.display = 'block';
+    const cardBox = card.getBoundingClientRect();
+    const left = box.left - cardBox.left + x(i) / W * box.width;
+    tip.style.left = Math.max(70, Math.min(cardBox.width - 70, left)) + 'px';
+    tip.style.top = (box.top - cardBox.top + y(s[i].complaints) / H * box.height) + 'px';
+  });
+  hit.addEventListener('pointerleave', () => { tip.style.display = 'none'; cross.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); });
+  return card;
+}
+
+fetch('data.json').then(r => r.json()).then(data => {
+  tiles(data.summary);
+  emerging(data.emerging, data.summary);
+  document.getElementById('catches').append(...data.catches.map(catchCard));
+  document.getElementById('footer').textContent =
+    `Source: NHTSA Office of Defects Investigation flat files (public domain). Latest complaint ${data.summary.latest_complaint_date}; built ${data.generated_at.slice(0, 10)}. Complaints are unverified owner reports. This is a portfolio project, not safety advice; check your own vehicle at nhtsa.gov/recalls.`;
+}).catch(() => { document.getElementById('tiles').textContent = 'Could not load data.json. Run the pipeline first.'; });
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+version: 2
+sources:
+  - name: raw
+    schema: raw
+    description: NHTSA flat files landed as text by recall_radar.ingest (one table per file).
+    tables:
+      - name: complaints_2020_2024
+      - name: complaints_2025_2026
+      - name: recalls_post_2010

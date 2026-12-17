@@ -1,0 +1,29 @@
+[project]
+name = "recall-radar"
+version = "0.1.0"
+description = "Daily pipeline over NHTSA complaints and recalls: where are owner complaints spiking before a recall?"
+requires-python = ">=3.11"
+dependencies = [
+    "dagster>=1.9",
+    "dagster-webserver",
+    "dagster-dbt",
+    "dbt-duckdb>=1.9",
+    "duckdb>=1.1",
+    "requests>=2.31",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["recall_radar"]
+
+[tool.dagster]
+module_name = "recall_radar.definitions"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

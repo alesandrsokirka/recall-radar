@@ -1,0 +1,7 @@
+recall_radar:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: "{{ env_var('RECALL_RADAR_DB', '../data/recall_radar.duckdb') }}"
+      threads: 4
